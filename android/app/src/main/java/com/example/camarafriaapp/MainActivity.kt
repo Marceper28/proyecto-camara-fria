@@ -26,16 +26,23 @@ import org.json.JSONObject
 
 data class UsuarioSesion(val id: Int, val nombre: String, val correo: String, val rol: String)
 data class LecturaTemp(val temperatura: String, val fecha: String)
-data class RegistroAcceso(val uid: String, val permitido: Boolean, val fecha: String)
+data class RegistroAcceso(val uid: String, val empleado: String, val permitido: Boolean, val fecha: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            // Aquí reemplazas el morado por defecto de toda la app:
+            val paletaPersonalizada = lightColorScheme(
+                primary = Color(0xFF1565C0),   // Color de botones ("Entrar", "Actualizar ahora") y bordes activos
+                onPrimary = Color.White,       // Color del texto dentro de los botones
+                secondary = Color(0xFF00ACC1)  // Color secundario
+            )
+
+            MaterialTheme(colorScheme = paletaPersonalizada) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color(0xFFF2F4F8)
+                    color = Color(0xFF0C0C0C)
                 ) {
                     AppPrincipal()
                 }
@@ -46,9 +53,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppPrincipal() {
-    // Usa localhost con adb reverse | Cambia a 192.168.1.134 al probar en celular por Wi-Fi
-    val baseUrl = "http://localhost:8080/proyecto-camara-fria/backend/api"
-
+    val baseUrl = "http://192.168.137.1:8080/proyecto-camara-fria/backend/api"
     var sesion by remember { mutableStateOf<UsuarioSesion?>(null) }
 
     if (sesion == null) {
@@ -137,12 +142,12 @@ fun LoginScreen(baseUrl: String, onLoginSuccess: (UsuarioSesion) -> Unit) {
             text = "Cámara Fría",
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF1A237E)
+            color = Color(0xFF081DEC)
         )
         Text(
             text = "Inicia sesión para monitorear",
             fontSize = 14.sp,
-            color = Color.Gray
+            color = Color.White
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -250,6 +255,7 @@ fun CamaraFriaScreen(baseUrl: String, usuario: UsuarioSesion, onLogout: () -> Un
                         nuevosAccesos.add(
                             RegistroAcceso(
                                 uid = obj.getString("uid_tarjeta"),
+                                empleado = obj.optString("empleado", "Desconocido"),
                                 permitido = obj.optInt("permitido", 0) == 1,
                                 fecha = obj.optString("fecha_hora", "")
                             )
@@ -298,7 +304,7 @@ fun CamaraFriaScreen(baseUrl: String, usuario: UsuarioSesion, onLogout: () -> Un
                     text = "Monitor Cámara Fría",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1A237E)
+                    color = Color(0xFF000000)
                 )
                 Text(
                     text = "${usuario.nombre} (${usuario.rol})",
@@ -348,10 +354,62 @@ fun CamaraFriaScreen(baseUrl: String, usuario: UsuarioSesion, onLogout: () -> Un
             Text("Actualizar ahora")
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         LazyColumn(modifier = Modifier.fillMaxSize()) {
+            // SECCIÓN 1: ACCESOS RFID ARRIBA PARA VERLOS AL INSTANTE
             item {
+                Text(
+                    text = "Últimos Accesos RFID",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+            }
+            if (listaAccesos.isEmpty()) {
+                item {
+                    Text(
+                        text = "Sin registros de tarjetas aún",
+                        color = Color.Gray,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+            } else {
+                items(listaAccesos.take(5)) { acc ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "${acc.empleado} (${acc.uid})",
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(acc.fecha, color = Color.Gray, fontSize = 12.sp)
+                            }
+                            Text(
+                                text = if (acc.permitido) "PERMITIDO" else "DENEGADO",
+                                color = if (acc.permitido) Color(0xFF2E7D32) else Color(0xFFC62828),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // SECCIÓN 2: HISTORIAL DE TEMPERATURAS DEBAJO
+            item {
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "Historial de Temperaturas",
                     fontSize = 18.sp,
@@ -359,7 +417,7 @@ fun CamaraFriaScreen(baseUrl: String, usuario: UsuarioSesion, onLogout: () -> Un
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
             }
-            items(listaLecturas) { item ->
+            items(listaLecturas.take(5)) { item ->
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -374,42 +432,6 @@ fun CamaraFriaScreen(baseUrl: String, usuario: UsuarioSesion, onLogout: () -> Un
                     ) {
                         Text("${item.temperatura} °C", fontWeight = FontWeight.Bold)
                         Text(item.fecha, color = Color.Gray, fontSize = 13.sp)
-                    }
-                }
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Registros de Acceso RFID",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-            }
-            items(listaAccesos) { acc ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("UID: ${acc.uid}", fontWeight = FontWeight.Bold)
-                            Text(acc.fecha, color = Color.Gray, fontSize = 12.sp)
-                        }
-                        Text(
-                            text = if (acc.permitido) "PERMITIDO" else "DENEGADO",
-                            color = if (acc.permitido) Color(0xFF2E7D32) else Color(0xFFC62828),
-                            fontWeight = FontWeight.Bold
-                        )
                     }
                 }
             }

@@ -26,23 +26,27 @@ try {
         ];
     }
 
-    // 3. Últimos 10 registros de acceso RFID (protegido por si la tabla tiene otro nombre)
+  
     $accesos = [];
     try {
-        $stmtAcc = $pdo->query("SELECT * FROM registros_acceso ORDER BY 1 DESC LIMIT 10");
+        $sqlAcc = "SELECT r.id_registro, r.uid_leido, r.estado, r.fecha_hora, t.nombre_empleado 
+                   FROM registros_acceso r 
+                   LEFT JOIN tarjetas_rfid t ON r.id_tarjeta = t.id_tarjeta 
+                   ORDER BY r.id_registro DESC LIMIT 10";
+        $stmtAcc = $pdo->query($sqlAcc);
         if ($stmtAcc) {
             foreach ($stmtAcc->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $accesos[] = [
-                    "uid_tarjeta" => $row['uid_tarjeta'] ?? $row['uid'] ?? '',
-                    "permitido"   => $row['permitido'] ?? $row['acceso_permitido'] ?? 0,
-                    "fecha_hora"  => $row['fecha_hora'] ?? $row['fecha'] ?? $row['created_at'] ?? ''
+                    "uid_tarjeta" => $row['uid_leido'] ?? '',
+                    "empleado"    => $row['nombre_empleado'] ?? 'Desconocido',
+                    "permitido"   => (strtoupper($row['estado'] ?? '') === 'PERMITIDO') ? 1 : 0,
+                    "fecha_hora"  => $row['fecha_hora'] ?? ''
                 ];
             }
         }
     } catch (PDOException $e) {
-        // Si la tabla de accesos se llama distinto, no rompe el JSON de temperatura
+        // Mantiene el arreglo vacío si hay error
     }
-
     echo json_encode([
         "status"      => "ok",
         "dispositivo" => $dispositivo,
